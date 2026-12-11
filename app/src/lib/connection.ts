@@ -4,6 +4,8 @@ import type { TargetOptions } from "./api";
 
 /** A server reached by host/port (optionally over SSH), or a local Docker container. */
 export type Source = "server" | "container";
+/** How to log in to the SSH server (pgbm_core::ssh::SshAuth). */
+export type SshAuth = "key" | "password";
 export type Environment = "production" | "staging" | "development" | "local";
 
 export type ConnectionForm = {
@@ -22,7 +24,11 @@ export type ConnectionForm = {
   sshHost: string;
   sshPort: string;
   sshUser: string;
+  sshAuth: SshAuth;
+  /** Key file (.pem / id_*); empty = the default keys and ssh-agent. */
   sshKey: string;
+  /** SSH password, or the key's passphrase. Never saved; only sent with the job. */
+  sshSecret: string;
 };
 
 export const defaultConnection = (): ConnectionForm => ({
@@ -39,8 +45,18 @@ export const defaultConnection = (): ConnectionForm => ({
   sshHost: "",
   sshPort: "22",
   sshUser: "",
+  sshAuth: "key",
   sshKey: "",
+  sshSecret: "",
 });
+
+export const sshAuths: { value: SshAuth; label: string }[] = [
+  { value: "key", label: "Key file (.pem)" },
+  { value: "password", label: "Password" },
+];
+
+/** The fields that must never be kept between visits. */
+export const withoutSecrets = <F extends ConnectionForm>(f: F): F => ({ ...f, password: "", sshSecret: "" });
 
 export const pgVersions = ["18", "17", "16", "15", "14", "13", "12"];
 
@@ -85,6 +101,7 @@ export function validateConnection(f: ConnectionForm, dbNameRequired = false): E
   if (f.useSsh) {
     if (!f.sshHost.trim()) e.sshHost = "Required";
     if (!isPort(f.sshPort)) e.sshPort = "1–65535";
+    if (f.sshAuth === "password" && !f.sshSecret) e.sshSecret = "Required";
   }
   return e;
 }
@@ -104,7 +121,14 @@ export function toTarget(f: ConnectionForm): TargetOptions {
   }
   return {
     ssh: f.useSsh
-      ? { host: f.sshHost.trim(), user: opt(f.sshUser), port: +f.sshPort, key: opt(f.sshKey) }
+      ? {
+          host: f.sshHost.trim(),
+          user: opt(f.sshUser),
+          port: +f.sshPort,
+          auth: f.sshAuth,
+          key: f.sshAuth === "key" ? opt(f.sshKey) : undefined,
+          secret: f.sshSecret || undefined,
+        }
       : undefined,
     dbHost: f.dbHost.trim(),
     dbPort: +f.dbPort,
@@ -118,28 +142,3 @@ export function toTarget(f: ConnectionForm): TargetOptions {
 export function originOf(f: ConnectionForm): string {
   return (f.source === "container" ? f.container : f.useSsh ? f.sshHost : f.dbHost).trim();
 }
-
-const shellQuote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
-
-/** The connection flags shared by backup.ts and restore.ts. */
-export function connectionArgs(f: ConnectionForm): string[] {
-  const a: string[] = [];
-  if (f.source === "container") {
-    a.push("--db-container", f.container);
-    if (f.dbPort.trim()) a.push("--db-port", f.dbPort);
-    if (f.dbUser.trim()) a.push("--db-user", f.dbUser);
-    if (f.dbName.trim()) a.push("--db-name", f.dbName);
-  } else {
-    if (f.useSsh) {
-      a.push("--ssh-host", f.sshHost);
-      if (f.sshUser) a.push("--ssh-user", f.sshUser);
-      if (f.sshPort !== "22") a.push("--ssh-port", f.sshPort);
-      if (f.sshKey) a.push("--ssh-key", f.sshKey);
-    }
-    a.push("--db-host", f.dbHost, "--db-port", f.dbPort, "--db-name", f.dbName, "--db-user", f.dbUser);
-  }
-  a.push("--pg-version", f.pgVersion.trim());
-  return a;
-}
-
-export const toShell = (argv: string[]) => argv.map(shellQuote).join(" ");

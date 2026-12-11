@@ -123,15 +123,18 @@ export function PathField({
   onChange,
   directory = false,
   error,
+  filters,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   directory?: boolean;
   error?: string;
+  /** File type filters for the picker, e.g. [{ name: "Keys", extensions: ["pem"] }]. */
+  filters?: { name: string; extensions: string[] }[];
 }) {
   async function browse() {
-    const picked = await open({ directory, multiple: false, title: label, defaultPath: value || undefined });
+    const picked = await open({ directory, multiple: false, title: label, defaultPath: value || undefined, filters });
     if (typeof picked === "string") onChange(picked);
   }
   return (

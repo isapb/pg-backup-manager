@@ -1,18 +1,15 @@
 // State, defaults and validation for the New backup form.
 // The connection part lives in ./connection.ts, shared with Restore.
 //
-// `toBackupOptions` maps the form to the Rust engine's options;
-// `toCliCommand` gives the equivalent `node backup.ts …` command.
+// `toBackupOptions` maps the form to the Rust engine's options.
 
 import type { BackupOptions, DumpFormat } from "./api";
 import {
   type ConnectionForm,
   type Environment,
   type Errors as FieldErrors,
-  connectionArgs,
   defaultConnection,
   originOf,
-  toShell,
   toTarget,
   validateConnection,
 } from "./connection";
@@ -37,6 +34,8 @@ export type BackupForm = ConnectionForm & {
 
   // 3 · Destination
   outDir: string;
+  /** Without extension; empty = <db>_<origin>_<timestamp>. */
+  fileName: string;
 };
 
 export const defaultBackupForm = (outDir = ""): BackupForm => ({
@@ -52,6 +51,7 @@ export const defaultBackupForm = (outDir = ""): BackupForm => ({
   ownershipAndGrants: true,
   excludeLargeObjects: false,
   outDir,
+  fileName: "",
 });
 
 export const formats: { value: DumpFormat; label: string; hint: string }[] = [
@@ -72,8 +72,16 @@ export type Errors = FieldErrors<BackupForm>;
 export function validate(f: BackupForm): Errors {
   const e: Errors = validateConnection(f);
   if (!f.outDir.trim()) e.outDir = "Required";
+  const base = stripDumpExtension(f.fileName.trim());
+  if (f.fileName.trim() && (!base || base === "." || base === "..")) e.fileName = "Not a usable name";
+  else if (/[/\\:*?"<>|\x00-\x1f]/.test(base)) e.fileName = "No / \\ : * ? \" < > |";
   return e;
 }
+
+/** What the engine does to a typed name: the format adds its own extension. */
+export const stripDumpExtension = (name: string) => name.replace(/\.(sql\.gz|dump|tar|sql|gz)$/i, "");
+
+export const extensionOf = (f: BackupForm) => ({ c: ".dump", t: ".tar", d: "", p: f.gzip ? ".sql.gz" : ".sql" })[f.format];
 
 /** Same naming as backup.ts: <db>_<origin>_<YYYYMMDD-HHMMSS><ext>. */
 export function previewFileName(f: BackupForm, now = new Date()): string {
@@ -81,8 +89,10 @@ export function previewFileName(f: BackupForm, now = new Date()): string {
   const ts =
     `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}` +
     `-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+  const ext = extensionOf(f);
+  const typed = stripDumpExtension(f.fileName.trim());
+  if (typed) return typed + ext;
   const origin = originOf(f) || "host";
-  const ext = { c: ".dump", t: ".tar", d: "", p: f.gzip ? ".sql.gz" : ".sql" }[f.format];
   const db = f.dbName || (f.source === "container" ? "<POSTGRES_DB>" : "db");
   return `${db}_${origin}_${ts}${ext}`;
 }
@@ -92,6 +102,7 @@ export function toBackupOptions(f: BackupForm): BackupOptions {
   return {
     ...toTarget(f),
     outDir: f.outDir.trim(),
+    fileName: f.fileName.trim() || undefined,
     format: f.format,
     gzip: f.format === "p" ? f.gzip : undefined,
     jobs: f.format === "d" ? f.jobs : undefined,
@@ -102,20 +113,6 @@ export function toBackupOptions(f: BackupForm): BackupOptions {
     noAcl: !f.ownershipAndGrants,
     noLargeObjects: f.excludeLargeObjects,
   };
-}
-
-/** The equivalent backup.ts invocation. The password is left out: the script prompts for it. */
-export function toCliCommand(f: BackupForm): string {
-  const a: string[] = ["node", "backup.ts", ...connectionArgs(f)];
-  a.push("--out", f.outDir, "-F", f.format);
-  if (f.scope === "schema") a.push("--schema-only");
-  if (f.scope === "data") a.push("--data-only");
-  if (!f.ownershipAndGrants) a.push("--no-owner", "--no-acl");
-  if (f.excludeLargeObjects) a.push("--pg-arg=--no-blobs");
-  if (f.format === "p" && f.gzip) a.push("--gzip");
-  if ((f.format === "c" || f.format === "d") && f.compression !== 6) a.push(`--pg-arg=--compress=${f.compression}`);
-  if (f.format === "d") a.push("-j", String(f.jobs));
-  return toShell(a);
 }
 
 export { toTarget };

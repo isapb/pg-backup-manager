@@ -242,3 +242,11 @@ async fn end_to_end() {
 
     let _ = std::fs::remove_dir_all(&out);
 }
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn reports_whether_an_image_is_downloaded() {
+    use pgbm_core::docker::image_present;
+    assert!(image_present("postgres:14").await.expect("docker running"));
+    assert!(!image_present("postgres:0-pgbm-never-published").await.expect("docker running"));
+}

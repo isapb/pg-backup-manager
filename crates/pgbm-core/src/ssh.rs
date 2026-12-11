@@ -29,6 +29,22 @@ pub struct SshOptions {
     /// Extra `-o` options, e.g. `StrictHostKeyChecking=no`.
     #[serde(default)]
     pub opts: Vec<String>,
+    #[serde(default)]
+    pub auth: SshAuth,
+    /// The SSH password, or the key file's passphrase. Sent with the job, never stored.
+    #[serde(default)]
+    pub secret: Option<String>,
+}
+
+/// How to log in to the SSH server.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SshAuth {
+    /// A key file, the default keys or the agent; `secret` unlocks a protected key.
+    #[default]
+    Key,
+    /// The account's password, given in `secret`.
+    Password,
 }
 
 fn default_ssh_port() -> u16 {
@@ -43,6 +59,8 @@ pub struct SshConfig {
     pub port: u16,
     pub key: Option<PathBuf>,
     pub opts: Vec<String>,
+    pub auth: SshAuth,
+    pub secret: Option<String>,
 }
 
 impl SshConfig {
@@ -50,9 +68,13 @@ impl SshConfig {
         if o.host.trim().is_empty() {
             return fail("an SSH tunnel needs a server address");
         }
+        let secret = o.secret.clone().filter(|s| !s.is_empty());
+        if o.auth == SshAuth::Password && secret.is_none() {
+            return fail("password login to the SSH server needs the password");
+        }
         let key = match o.key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
-            Some(k) => Some(resolve_identity_file(k)?),
-            None => None,
+            Some(k) if o.auth == SshAuth::Key => Some(resolve_identity_file(k)?),
+            _ => None,
         };
         Ok(Self {
             host: o.host.trim().to_owned(),
@@ -60,6 +82,8 @@ impl SshConfig {
             port: o.port,
             key,
             opts: o.opts.clone(),
+            auth: o.auth,
+            secret,
         })
     }
 }
@@ -144,15 +168,25 @@ pub async fn open_tunnel(
         // "Too many authentication failures" on hosts with a low MaxAuthTries.
         args.extend(["-i".into(), key.display().to_string(), "-o".into(), "IdentitiesOnly=yes".into()]);
     }
-    for o in [
+    let mut defaults = vec![
         "ExitOnForwardFailure=yes",
         "ServerAliveInterval=15",
         "ServerAliveCountMax=3",
-        // No terminal to answer prompts in a desktop app: fail instead of hanging.
-        "BatchMode=yes",
         // Trust a host on first use, but still refuse one whose key changed.
         "StrictHostKeyChecking=accept-new",
-    ] {
+    ];
+    if ssh.secret.is_some() {
+        // The secret is answered through SSH_ASKPASS, once: a wrong one fails
+        // instead of being offered again and again.
+        defaults.push("NumberOfPasswordPrompts=1");
+    } else {
+        // No terminal to answer prompts in a desktop app: fail instead of hanging.
+        defaults.push("BatchMode=yes");
+    }
+    if ssh.auth == SshAuth::Password {
+        defaults.extend(["PreferredAuthentications=keyboard-interactive,password", "PubkeyAuthentication=no"]);
+    }
+    for o in defaults {
         args.extend(["-o".into(), o.into()]);
     }
     args.push(match &ssh.user {
@@ -160,7 +194,13 @@ pub async fn open_tunnel(
         None => ssh.host.clone(),
     });
 
-    let mut child = process::command("ssh")
+    let mut cmd = process::command("ssh");
+    // Kept until the login is over; deletes the helper script on drop.
+    let _askpass = match &ssh.secret {
+        Some(secret) => Some(askpass::configure(&mut cmd, secret)?),
+        None => None,
+    };
+    let mut child = cmd
         .args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -234,9 +274,16 @@ fn login_hint(said: &str, ssh: &SshConfig) -> Option<String> {
              and its address reused). If that is expected, forget the old key with: ssh-keygen -R {host}"
         )
     } else if s.contains("permission denied") || s.contains("too many authentication failures") {
-        "The SSH server refused the login. Check the SSH user and key file. A key protected by a passphrase must be \
-         loaded in your ssh-agent first (ssh-add <key>), because the app cannot ask for the passphrase."
-            .to_owned()
+        match (ssh.auth, ssh.secret.is_some()) {
+            (SshAuth::Password, _) => "The SSH server refused the login. Check the SSH user and password; some servers \
+                 only accept keys (PasswordAuthentication no)."
+                .to_owned(),
+            (SshAuth::Key, true) => "The SSH server refused the login. Check the SSH user, the key file and its passphrase."
+                .to_owned(),
+            (SshAuth::Key, false) => "The SSH server refused the login. Check the SSH user and key file. If the key is \
+                 protected by a passphrase, enter it, or load the key in your ssh-agent (ssh-add <key>)."
+                .to_owned(),
+        }
     } else if s.contains("could not resolve hostname") || s.contains("name or service not known") {
         format!("The SSH server address \"{host}\" could not be resolved. Check it for typos.")
     } else if s.contains("connection timed out") || s.contains("connection refused") || s.contains("no route to host") {
@@ -253,12 +300,95 @@ fn login_hint(said: &str, ssh: &SshConfig) -> Option<String> {
     Some(hint)
 }
 
+/// Answering ssh's password / passphrase prompt without a terminal.
+///
+/// ssh runs the program in `SSH_ASKPASS` and reads the answer from its
+/// stdout. The secret itself travels in an environment variable of the ssh
+/// process (readable only by this user), never in a file or an argument.
+pub mod askpass {
+    use crate::Result;
+    use tokio::process::Command;
+
+    /// Environment variable holding the secret for the helper.
+    pub const SECRET_VAR: &str = "PGBM_SSH_SECRET";
+    /// Set on the app's own binary when it is run as the helper (Windows).
+    pub const MODE_VAR: &str = "PGBM_ASKPASS";
+
+    /// Call first thing in `main`: when the binary was started by ssh as its
+    /// askpass helper, print the secret and return true (the caller exits).
+    pub fn run_if_helper() -> bool {
+        if std::env::var_os(MODE_VAR).is_none() {
+            return false;
+        }
+        println!("{}", std::env::var(SECRET_VAR).unwrap_or_default());
+        true
+    }
+
+    pub struct Helper {
+        #[cfg(unix)]
+        dir: std::path::PathBuf,
+    }
+
+    #[cfg(unix)]
+    impl Drop for Helper {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// Point `cmd` (ssh) at a helper that answers with `secret`.
+    pub fn configure(cmd: &mut Command, secret: &str) -> Result<Helper> {
+        let helper = install()?;
+        cmd.env("SSH_ASKPASS_REQUIRE", "force").env(SECRET_VAR, secret);
+        // OpenSSH before 8.4 ignores SSH_ASKPASS_REQUIRE and only uses the
+        // helper when DISPLAY is set.
+        if std::env::var_os("DISPLAY").is_none() {
+            cmd.env("DISPLAY", ":0");
+        }
+        #[cfg(unix)]
+        cmd.env("SSH_ASKPASS", helper.dir.join("askpass"));
+        #[cfg(not(unix))]
+        cmd.env("SSH_ASKPASS", std::env::current_exe()?).env(MODE_VAR, "1");
+        Ok(helper)
+    }
+
+    /// A private script that prints the secret: `$TMP/pgbm-askpass-…/askpass`, mode 0700.
+    #[cfg(unix)]
+    fn install() -> Result<Helper> {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+
+        let dir = std::env::temp_dir().join(format!("pgbm-askpass-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        let helper = Helper { dir };
+        let script = format!("#!/bin/sh\nprintf '%s\\n' \"${SECRET_VAR}\"\n");
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(helper.dir.join("askpass"))?;
+        std::io::Write::write_all(&mut f, script.as_bytes())?;
+        Ok(helper)
+    }
+
+    #[cfg(not(unix))]
+    fn install() -> Result<Helper> {
+        Ok(Helper {})
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn cfg() -> SshConfig {
-        SshConfig { host: "bastion.example.com".into(), user: None, port: 22, key: None, opts: vec![] }
+        SshConfig {
+            host: "bastion.example.com".into(),
+            user: None,
+            port: 22,
+            key: None,
+            opts: vec![],
+            auth: SshAuth::Key,
+            secret: None,
+        }
     }
 
     #[test]

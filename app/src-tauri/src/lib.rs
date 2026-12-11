@@ -153,6 +153,12 @@ async fn describe_dump(path: String) -> CmdResult<DumpFile> {
         .map_err(|e| e.to_string())
 }
 
+/// Whether the postgres:<version> client image is already downloaded.
+#[tauri::command]
+async fn image_status(pg_version: String) -> CmdResult<bool> {
+    pgbm_core::docker::image_present(&format!("postgres:{}", pg_version.trim())).await.map_err(|e| e.to_string())
+}
+
 /// Dumps in a folder, newest first.
 #[tauri::command]
 async fn list_dumps(dir: String) -> CmdResult<Vec<DumpEntry>> {
@@ -187,6 +193,7 @@ pub fn run() {
             cancel_job,
             describe_dump,
             list_dumps,
+            image_status,
             list_archive,
         ])
         .run(tauri::generate_context!())

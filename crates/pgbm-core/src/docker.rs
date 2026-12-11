@@ -82,15 +82,23 @@ pub async fn run_client<S: AsRef<str>>(image: &str, docker_args: &[String], argv
     out
 }
 
-/// Pull `image` unless it is already present, so the first run shows why it is slow.
-pub async fn ensure_image(image: &str, rep: &Reporter) -> Result<()> {
+/// Whether `image` is already downloaded. Fails when Docker is not running.
+pub async fn image_present(image: &str) -> Result<bool> {
     let have = process::run("docker", &["image", "inspect", "--format", "{{.Id}}", image], &[]).await?;
     if have.ok() {
-        return Ok(());
+        return Ok(true);
     }
     // `docker image inspect` also fails when the daemon is down; say so plainly.
     if have.stderr.contains("Cannot connect to the Docker daemon") || have.stderr.contains("error during connect") {
         return fail(format!("Docker is not running:\n{}", have.why()));
+    }
+    Ok(false)
+}
+
+/// Pull `image` unless it is already present, so the first run shows why it is slow.
+pub async fn ensure_image(image: &str, rep: &Reporter) -> Result<()> {
+    if image_present(image).await? {
+        return Ok(());
     }
     rep.phase(Phase::PullingImage);
     rep.info(format!("pulling {image} (first use only)"));
