@@ -1,0 +1,9 @@
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.versionRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.hostRow { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; align-items: start; }
+.pairRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.sslRow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.sslRow select, .sslRow button { font-size: 13px; padding: 0 10px; }
+.switchLine { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.switchLine :global(.muted) { font-size: 12px; }
+.note { font-size: 12px; color: var(--text-3); }

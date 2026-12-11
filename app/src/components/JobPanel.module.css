@@ -1,0 +1,35 @@
+.panel {
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+}
+.finished { border-color: rgba(95, 214, 164, 0.35); background: rgba(95, 214, 164, 0.07); }
+.failed { border-color: rgba(255, 110, 110, 0.35); background: rgba(255, 110, 110, 0.06); }
+.row { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.item { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 12px; }
+.actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+.bar {
+  position: relative; height: 8px; border-radius: 999px; overflow: hidden;
+  background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.fill, .indeterminate {
+  position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px;
+  background: linear-gradient(90deg, #4f7fe8, #7aa7ff);
+}
+.fill { transition: width 0.3s; }
+.indeterminate { width: 30%; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide {
+  from { left: -30%; }
+  to { left: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate { animation: none; width: 100%; opacity: 0.5; }
+}
+
+.error {
+  margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 12px; color: #ffc9c9;
+  background: rgba(0, 0, 0, 0.25); white-space: pre-wrap; word-break: break-word;
+  max-height: 220px; overflow: auto; user-select: text;
+}
+.warnings { margin: 0; padding-left: 18px; color: #f3c87a; font-size: 12px; }

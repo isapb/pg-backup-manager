@@ -1,0 +1,7 @@
+.panel { padding: 20px 24px; }
+.panelHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.panelHead h2 { font-size: 16px; }
+.tools { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tools li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ok { color: var(--ok); border-color: rgba(95, 214, 164, 0.3); background: rgba(95, 214, 164, 0.12); }
+.bad { color: var(--danger); }

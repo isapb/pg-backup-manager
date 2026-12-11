@@ -1,0 +1,25 @@
+[package]
+name = "pg-backup-manager"
+description = "Desktop app for backing up and restoring PostgreSQL databases"
+authors = ["Eprisma Group"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin name, which
+# matters on Windows: https://github.com/rust-lang/cargo/issues/8519
+name = "pg_backup_manager_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+pgbm-core.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tauri-plugin-dialog = "2"
