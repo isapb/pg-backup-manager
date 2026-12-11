@@ -1,7 +1,4 @@
 .card { border-radius: 28px; padding: 24px 28px 22px; display: flex; flex-direction: column; gap: 20px; }
-.head { display: flex; flex-direction: column; gap: 4px; }
-.head h1 { font-size: 22px; letter-spacing: -0.2px; }
-.head span { font-size: 13px; }
 
 .columns { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .section {
@@ -130,12 +127,6 @@
 .failure { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .failure .errorBox { align-self: stretch; }
 .warnings { margin: 0; padding-left: 18px; color: #f3c87a; font-size: 12px; }
-.cli summary { cursor: pointer; font-size: 12px; color: var(--text-3); }
-.cli pre {
-  margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; font-size: 12px; color: var(--text-2);
-  background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.09);
-  white-space: pre-wrap; word-break: break-all; user-select: text;
-}
 
 /* ---- production confirmation ---- */
 .backdrop {
@@ -153,3 +144,11 @@
 .danger { background: rgba(255, 110, 110, 0.22); border-color: rgba(255, 110, 110, 0.55); color: #fff; }
 .danger:hover { background: rgba(255, 110, 110, 0.32); }
 .danger:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- step layout ---- */
+.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
+.files.tall { max-height: 460px; }
+.reviewGroups { flex: 2 1 560px; }
+.wide { grid-column: 1 / -1; }
+.envTag { display: inline-flex; align-items: center; gap: 8px; }
+.envTag .swatch { margin-top: 0; }

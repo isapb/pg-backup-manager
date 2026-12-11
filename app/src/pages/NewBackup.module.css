@@ -1,7 +1,4 @@
 .card { border-radius: 28px; padding: 24px 28px 22px; display: flex; flex-direction: column; gap: 20px; }
-.head { display: flex; flex-direction: column; gap: 4px; }
-.head h1 { font-size: 22px; letter-spacing: -0.2px; }
-.head span { font-size: 13px; }
 
 .columns { display: flex; flex-wrap: wrap; gap: 24px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .section { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -44,12 +41,6 @@
 .status.bad { color: var(--danger); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
 .grow { flex: 1; }
-.cli summary { cursor: pointer; font-size: 12px; color: var(--text-3); }
-.cli pre {
-  margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; font-size: 12px; color: var(--text-2);
-  background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.09);
-  white-space: pre-wrap; word-break: break-all; user-select: text;
-}
 
 .testError {
   margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 12px; color: #ffc9c9;
@@ -59,3 +50,7 @@
 .success { display: flex; flex-direction: column; gap: 6px; }
 .success .mono { font-size: 12px; color: var(--text-2); word-break: break-all; user-select: text; }
 .success div { margin-top: 4px; }
+
+.nameRow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
+.ext { height: 40px; display: flex; align-items: center; padding: 0 4px; font-size: 13px; color: var(--text-3); }
+.savedAs { font-family: Inter, sans-serif; font-size: 12px; color: var(--text-3); margin-right: 10px; flex: none; }

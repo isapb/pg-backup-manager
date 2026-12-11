@@ -21,7 +21,16 @@ export const listContainers = () => invoke<RunningContainer[]>("list_containers"
 
 // ---------------------------------------------------------------- targets
 
-export type SshOptions = { host: string; user?: string; port?: number; key?: string; opts?: string[] };
+export type SshOptions = {
+  host: string;
+  user?: string;
+  port?: number;
+  auth?: "key" | "password";
+  key?: string;
+  /** Password, or the key's passphrase. */
+  secret?: string;
+  opts?: string[];
+};
 
 /** Where the database is (pgbm_core::connect::TargetOptions). */
 export type TargetOptions = {
@@ -78,6 +87,8 @@ export type DumpFormat = "c" | "p" | "d" | "t";
 /** pgbm_core::backup::BackupOptions */
 export type BackupOptions = TargetOptions & {
   outDir: string;
+  /** Without extension; default <db>_<origin>_<timestamp>. */
+  fileName?: string;
   format: DumpFormat;
   gzip?: boolean;
   jobs?: number;
@@ -139,3 +150,6 @@ export const listArchive = (path: string, pgVersion: string) => invoke<string>("
 export type DumpEntry = DumpFile & { modified: number | null };
 
 export const listDumps = (dir: string) => invoke<DumpEntry[]>("list_dumps", { dir });
+
+/** Whether postgres:<pgVersion> is already downloaded; rejects when Docker is not running. */
+export const imageStatus = (pgVersion: string) => invoke<boolean>("image_status", { pgVersion });

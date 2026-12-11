@@ -152,6 +152,24 @@ async fn backup_through_ssh_tunnel() {
     let err = run_backup(&o, "secret", &rep).await.expect_err("passphrase key without agent");
     assert!(err.to_string().contains("ssh-agent"), "{err}");
     assert!(started.elapsed() < Duration::from_secs(10), "failed login took {:?}", started.elapsed());
+
+    // 4. The same key with its passphrase typed in: answered through SSH_ASKPASS.
+    o.target.ssh.as_mut().unwrap().secret = Some("hunter2".into());
+    let ok = run_backup(&o, "secret", &rep).await.expect("passphrase given");
+    assert!(std::fs::read(&ok.path).unwrap().starts_with(b"PGDMP"));
+
+    // 5. A wrong passphrase fails quickly, and the helper script is gone.
+    o.target.ssh.as_mut().unwrap().secret = Some("wrong".into());
+    let started = std::time::Instant::now();
+    let err = run_backup(&o, "secret", &rep).await.expect_err("wrong passphrase");
+    assert!(err.to_string().contains("passphrase"), "{err}");
+    assert!(started.elapsed() < Duration::from_secs(10), "wrong passphrase took {:?}", started.elapsed());
+    let leftovers = std::fs::read_dir(std::env::temp_dir())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&format!("pgbm-askpass-{}-", std::process::id())))
+        .count();
+    assert_eq!(leftovers, 0, "askpass helper left behind");
 }
 
 /// Prints the engine's log with timings when PGBM_E2E_VERBOSE is set.

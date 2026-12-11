@@ -8,9 +8,7 @@ import {
   type ConnectionForm,
   type Environment,
   type Errors as FieldErrors,
-  connectionArgs,
   defaultConnection,
-  toShell,
   toTarget,
   validateConnection,
 } from "./connection";
@@ -93,18 +91,6 @@ export function toRestoreOptions(f: RestoreForm, kind: DumpKind | undefined): Re
     singleTransaction: f.singleTransaction,
     jobs: jobs > 1 ? jobs : undefined,
   };
-}
-
-/** The equivalent restore.ts invocation. The password is left out: the script prompts for it. */
-export function toCliCommand(f: RestoreForm, kind: DumpKind | undefined): string {
-  const o = toRestoreOptions(f, kind);
-  const a = ["node", "restore.ts", f.file || "<dump-file>", ...connectionArgs(f)];
-  if (o.createDb) a.push("--create-db");
-  if (o.clean) a.push("--clean");
-  if (o.noOwner) a.push("--no-owner");
-  if (o.singleTransaction) a.push("--single-transaction");
-  if (o.jobs) a.push("-j", String(o.jobs));
-  return toShell(a);
 }
 
 const baseName = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? p;

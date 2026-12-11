@@ -62,6 +62,10 @@ pub struct BackupOptions {
 
     /// Folder to write into; `~/` is expanded.
     pub out_dir: String,
+    /// File name without extension (the format's extension is added).
+    /// Default: `<db>_<origin>_<YYYYMMDD-HHMMSS>`, as backup.ts names files.
+    #[serde(default)]
+    pub file_name: Option<String>,
     #[serde(default)]
     pub format: DumpFormat,
     /// gzip the output (plain format only).
@@ -127,7 +131,28 @@ impl BackupOptions {
         if self.schema_only && self.data_only {
             return fail("schema only and data only are mutually exclusive");
         }
+        self.custom_base()?;
         Ok(())
+    }
+
+    /// The typed file name, minus any dump extension it was given.
+    fn custom_base(&self) -> Result<Option<String>> {
+        let Some(name) = self.file_name.as_deref().map(str::trim).filter(|n| !n.is_empty()) else {
+            return Ok(None);
+        };
+        let lower = name.to_lowercase();
+        let base = [".sql.gz", ".dump", ".tar", ".sql", ".gz"]
+            .iter()
+            .find(|ext| lower.ends_with(*ext))
+            .map_or(name, |ext| &name[..name.len() - ext.len()]);
+        if base.is_empty() || base == "." || base == ".." {
+            return fail(format!("\"{name}\" is not a usable file name"));
+        }
+        // Characters Windows refuses, and path separators on every OS.
+        if let Some(c) = base.chars().find(|c| r#"/\:*?"<>|"#.contains(*c) || c.is_control()) {
+            return fail(format!("the file name cannot contain {c:?}"));
+        }
+        Ok(Some(base.to_owned()))
     }
 
     fn pg_dump_flags(&self) -> Vec<String> {
@@ -186,8 +211,14 @@ pub async fn run_backup(o: &BackupOptions, password: &str, rep: &Reporter) -> Re
     tokio::fs::create_dir_all(&out_dir)
         .await
         .map_err(|e| Error::Msg(format!("could not create {}: {e}", out_dir.display())))?;
-    let base = format!("{}_{}_{}", file_safe(&t.db_name), file_safe(t.origin()), timestamp());
+    let base = match o.custom_base()? {
+        Some(b) => b,
+        None => format!("{}_{}_{}", file_safe(&t.db_name), file_safe(t.origin()), timestamp()),
+    };
     let path = out_dir.join(format!("{base}{}", o.format.extension(o.gzip)));
+    if tokio::fs::try_exists(&path).await.unwrap_or(false) {
+        return fail(format!("{} already exists; choose another file name", path.display()));
+    }
 
     docker::ensure_image(&t.image, rep).await?;
     let conn = connect(&t, &t.db_name, rep).await?;
@@ -327,6 +358,18 @@ mod tests {
             o.pg_dump_flags(),
             ["--no-owner", "--no-acl", "--no-blobs", "-Z", "3", "--exclude-table", "audit.*"]
         );
+    }
+
+    #[test]
+    fn custom_file_names() {
+        let named = |n: &str| opts(&format!(r#"{{"outDir":"/tmp","fileName":{n:?}}}"#)).custom_base();
+        assert_eq!(named("nightly").unwrap().as_deref(), Some("nightly"));
+        assert_eq!(named(" shop-2026.dump ").unwrap().as_deref(), Some("shop-2026"));
+        assert_eq!(named("x.SQL.GZ").unwrap().as_deref(), Some("x"));
+        assert_eq!(named("").unwrap(), None);
+        assert!(named("../etc/x").is_err());
+        assert!(named("a:b").is_err());
+        assert!(named(".dump").is_err());
     }
 
     #[test]
