@@ -69,11 +69,11 @@ export function Switch({
 }
 
 export const tagColors = [
-  { color: "#8a93a3", name: "Gray" },
-  { color: "#3a6fd8", name: "Blue" },
-  { color: "#c9a063", name: "Ochre" },
-  { color: "#3f9c5a", name: "Green" },
-  { color: "#c0392b", name: "Red" },
+  { color: "#6f7a8d", name: "Gray" },
+  { color: "#3b8cff", name: "Blue" },
+  { color: "#f5c451", name: "Yellow" },
+  { color: "#8ad36b", name: "Green" },
+  { color: "#ff6b6b", name: "Red" },
 ];
 
 export function ColorTags({ value, onChange }: { value: number; onChange: (i: number) => void }) {
@@ -95,24 +95,46 @@ export function ColorTags({ value, onChange }: { value: number; onChange: (i: nu
   );
 }
 
-/** A text input with a visually hidden label and an inline error. */
+/** A text input with its label above and an inline error. */
 export function TextField({
   label,
   error,
-  mono = false,
+  mono: _mono,
+  hideLabel = false,
   ...input
-}: { label: string; error?: string; mono?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
+}: { label: string; error?: string; mono?: boolean; hideLabel?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className={styles.field}>
-      <span className="visually-hidden">{label}</span>
-      <input
-        className={`f ${mono ? "mono" : ""}`}
-        placeholder={label}
-        aria-invalid={error ? true : undefined}
-        {...input}
-      />
-      {error && <span className={styles.error}>{label}: {error}</span>}
+      <span className={hideLabel ? "visually-hidden" : "fl"}>{label}</span>
+      <input className="f" aria-invalid={error ? true : undefined} {...input} />
+      {error && <span className={styles.error}>{error}</span>}
     </label>
+  );
+}
+
+/** A <select> with its label above. */
+export function SelectField({
+  label,
+  children,
+  ...select
+}: { label: string; children: ReactNode } & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <label className={styles.field}>
+      <span className="fl">{label}</span>
+      <select className="f" {...select}>
+        {children}
+      </select>
+    </label>
+  );
+}
+
+/** A label above any control (radio groups, colour tags). */
+export function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={styles.field}>
+      <span className="fl">{label}</span>
+      {children}
+    </div>
   );
 }
 
@@ -138,12 +160,13 @@ export function PathField({
     if (typeof picked === "string") onChange(picked);
   }
   return (
-    <div className={styles.field}>
-      <div className={styles.pathField}>
-        <TextField label={label} mono value={value} onChange={(e) => onChange(e.target.value)} />
+    <label className={styles.field}>
+      <span className="fl">{label}</span>
+      <span className={styles.pathField}>
+        <input className="f" value={value} aria-invalid={error ? true : undefined} onChange={(e) => onChange(e.target.value)} />
         <button type="button" className="btn" onClick={browse}>Browse…</button>
-      </div>
-      {error && <span className={styles.error}>{label}: {error}</span>}
-    </div>
+      </span>
+      {error && <span className={styles.error}>{error}</span>}
+    </label>
   );
 }

@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 
 import { type DumpEntry, type RestoreResult, describeDump, listDumps, startRestore, testConnection } from "./api";
 import { environments, originOf, toTarget, withoutSecrets } from "./connection";
+import { type SavedConnection, connectionFields, recordRun } from "./connections";
 import { createJobStore, useJob } from "./jobStore";
 import {
   type RestoreForm,
@@ -165,7 +166,40 @@ export function useRestore() {
   async function start() {
     setConfirming(false);
     const options = toRestoreOptions(form, kind);
-    await restoreJob.start((onEvent) => startRestore(options, form.password, onEvent));
+    const id = form.connectionId;
+    const file = form.file;
+    await restoreJob.start((onEvent) =>
+      startRestore(options, form.password, (e) => {
+        onEvent(e);
+        if (e.kind === "finished" || e.kind === "failed")
+          void recordRun(id, "lastRestore", { at: Date.now(), ok: e.kind === "finished", file });
+      }),
+    );
+  }
+
+  /** Fill the target from a saved connection; its database becomes the target database. */
+  function applyConnection(c: SavedConnection) {
+    const fields = connectionFields(c);
+    lastGuess.current = "";
+    setForm((f) => ({ ...f, ...fields, environment: c.environment, dbName: fields.dbName || f.dbName }));
+    setTest({ status: "idle" });
+    setTouched(new Set());
+    setAttempted(false);
+  }
+
+  const forgetConnection = () => setForm((f) => ({ ...f, connectionId: "" }));
+
+  /** Choose a dump by path (e.g. from the Backups list), listing its folder. */
+  async function pickFile(path: string) {
+    try {
+      const d = { ...(await describeDump(path)), modified: null };
+      const dir = path.replace(/[\\/][^\\/]+[\\/]?$/, "");
+      if (dir && dir !== path) setForm((f) => ({ ...f, dumpsDir: dir }));
+      setExtra(d);
+      choose(d);
+    } catch (e) {
+      setListing({ status: "failed", error: String(e) });
+    }
   }
 
   return {
@@ -205,6 +239,9 @@ export function useRestore() {
     confirming,
     cancelConfirm: () => setConfirming(false),
     start,
+    applyConnection,
+    forgetConnection,
+    pickFile,
     cancel: () => void restoreJob.cancel(),
     dismiss: restoreJob.clear,
   };

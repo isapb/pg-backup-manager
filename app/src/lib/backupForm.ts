@@ -55,16 +55,16 @@ export const defaultBackupForm = (outDir = ""): BackupForm => ({
 });
 
 export const formats: { value: DumpFormat; label: string; hint: string }[] = [
-  { value: "c", label: "Custom", hint: "pg_dump -Fc · compressed, restorable table by table" },
-  { value: "p", label: "Plain SQL", hint: "Readable .sql script · restore with psql" },
-  { value: "d", label: "Directory", hint: "Parallel dump, one file per table" },
-  { value: "t", label: "Tar", hint: "Single .tar archive (no compression)" },
+  { value: "c", label: "custom", hint: "pg_dump -Fc · compressed, restorable table by table" },
+  { value: "p", label: "sql", hint: "readable .sql script · restore with psql" },
+  { value: "d", label: "dir", hint: "parallel dump, one file per table" },
+  { value: "t", label: "tar", hint: "single .tar archive (no compression)" },
 ];
 
 export const scopes: { value: Scope; label: string }[] = [
-  { value: "both", label: "Schema + data" },
-  { value: "schema", label: "Schema only" },
-  { value: "data", label: "Data only" },
+  { value: "both", label: "schema + data" },
+  { value: "schema", label: "schema only" },
+  { value: "data", label: "data only" },
 ];
 
 export type Errors = FieldErrors<BackupForm>;

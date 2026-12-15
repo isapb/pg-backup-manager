@@ -1,0 +1,11 @@
+.picker { padding: 14px 18px; display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 8px 20px; align-items: end; }
+.field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.row { display: flex; align-items: center; gap: 10px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.picker :global(.comment) { padding-bottom: 10px; }
+.name { color: var(--text); }
+.bad { color: var(--danger); }
+@media (max-width: 900px) {
+  .picker { grid-template-columns: minmax(0, 1fr); }
+  .picker :global(.comment) { padding-bottom: 0; }
+}

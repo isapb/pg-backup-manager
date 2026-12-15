@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 
 import styles from "./Stepper.module.css";
 
-/** Layout classes for step bodies: body, narrow, question, summaryGrid. */
+/** Layout classes for step bodies: body, stack, summaryGrid. */
 export { styles as stepStyles };
 
 export type StepState = "done" | "current" | "todo" | "error";
@@ -89,16 +89,8 @@ export function StepBar({
               onClick={() => onSelect(i)}
               aria-current={i === current ? "step" : undefined}
             >
-              <span className={styles.badge} aria-hidden="true">
-                {state === "done" ? (
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 12l5 5L20 7" />
-                  </svg>
-                ) : state === "error" ? (
-                  "!"
-                ) : (
-                  i + 1
-                )}
+              <span className={`slab ${styles.badge}`} aria-hidden="true">
+                {state === "done" ? "✓" : state === "error" ? "!" : String(i + 1).padStart(2, "0")}
               </span>
               <span className={styles.text}>
                 <span className={styles.title}>{s.title}</span>
@@ -129,8 +121,7 @@ export function StepNav({
     <div className={styles.nav}>
       {onBack ? (
         <button type="button" className="btn" onClick={onBack}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-          Back
+← Back
         </button>
       ) : (
         <span />
@@ -139,8 +130,7 @@ export function StepNav({
         {children}
         {onNext && (
           <button type="button" className="btn primary" onClick={onNext}>
-            {nextLabel}
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+{nextLabel} →
           </button>
         )}
       </div>
@@ -154,7 +144,7 @@ export function SummaryGroup({ title, onEdit, rows }: { title: string; onEdit: (
     <section className={styles.group}>
       <div className={styles.groupHead}>
         <span className="lbl">{title}</span>
-        <button type="button" className={styles.edit} onClick={onEdit}>Edit</button>
+        <button type="button" className="link-btn" onClick={onEdit}>edit →</button>
       </div>
       <dl>
         {rows.map(([k, v]) => (

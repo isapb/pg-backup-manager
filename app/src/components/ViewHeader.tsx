@@ -1,21 +1,34 @@
 import { setLayout, useLayout } from "../lib/layout";
+import { PageTitle } from "./PageTitle";
 import { Switch } from "./form/controls";
 import styles from "./ViewHeader.module.css";
 
-/** Title of the backup / restore card, with the step-by-step switch. */
-export function ViewHeader({ title, subtitle }: { title: string; subtitle: string }) {
+/** Title of the backup / restore pages, with progress and the step-by-step switch. */
+export function ViewHeader({
+  crumb,
+  title,
+  subtitle,
+  step,
+  steps,
+}: {
+  crumb: string;
+  title: string;
+  subtitle: string;
+  /** In the step layout: the current step (0-based) and how many there are. */
+  step?: number;
+  steps?: number;
+}) {
   const layout = useLayout();
   return (
-    <div className={styles.head}>
-      <div className={styles.titles}>
-        <h1>{title}</h1>
-        <span className="muted">{subtitle}</span>
-      </div>
-      <Switch
-        label="Step by step"
-        checked={layout === "steps"}
-        onChange={(on) => setLayout(on ? "steps" : "single")}
-      />
-    </div>
+    <PageTitle crumb={crumb} title={title} caption={subtitle}>
+      {step != null && steps != null && (
+        <span className={`mono ${styles.progress}`}>
+          progress <span className={styles.bar}>[{"#".repeat(step + 1)}{".".repeat(steps - step - 1)}]</span> {step + 1}/{steps}
+        </span>
+      )}
+      <span className={styles.switch}>
+        <Switch label="Step by step" checked={layout === "steps"} onChange={(on) => setLayout(on ? "steps" : "single")} />
+      </span>
+    </PageTitle>
   );
 }

@@ -5,7 +5,7 @@ import { formatBytes, formatDuration } from "../lib/format";
 import type { JobState } from "../lib/jobStore";
 import styles from "./JobPanel.module.css";
 
-const phaseLabel: Record<Phase, string> = {
+export const phaseLabel: Record<Phase, string> = {
   pullingImage: "Pulling the client image (first use only)",
   openingTunnel: "Opening SSH tunnel",
   connecting: "Connecting",

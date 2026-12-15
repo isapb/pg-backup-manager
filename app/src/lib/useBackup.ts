@@ -5,12 +5,13 @@ import { homeDir, join } from "@tauri-apps/api/path";
 import { type BackupResult, type TestResult, startBackup, testConnection } from "./api";
 import { type BackupForm, defaultBackupForm, toBackupOptions, toTarget, validate } from "./backupForm";
 import { withoutSecrets } from "./connection";
+import { type SavedConnection, connectionFields, draftFromForm, recordRun, saveConnection } from "./connections";
 import { formatBytes } from "./format";
 import { createJobStore, useJob } from "./jobStore";
 import { useImageStatus } from "./useImageStatus";
 
 /** The backup job lives outside the page, so it survives navigating away. */
-const backupJob = createJobStore<BackupResult>();
+export const backupJob = createJobStore<BackupResult>();
 /** Keep what was typed (minus passwords) when coming back to the page. */
 let savedForm: BackupForm | null = null;
 
@@ -93,7 +94,32 @@ export function useBackup() {
     setAttempted(true);
     if (!isValid || running) return;
     const options = toBackupOptions(form);
-    await backupJob.start((onEvent) => startBackup(options, form.password, onEvent));
+    const id = form.connectionId;
+    await backupJob.start((onEvent) =>
+      startBackup(options, form.password, (e) => {
+        onEvent(e);
+        if (e.kind === "finished") void recordRun(id, "lastBackup", { at: Date.now(), ok: true, file: e.result.path });
+        if (e.kind === "failed") void recordRun(id, "lastBackup", { at: Date.now(), ok: false });
+      }),
+    );
+  }
+
+  /** Fill the form from a saved connection (its name, tag and server). */
+  function applyConnection(c: SavedConnection) {
+    setForm((f) => ({ ...f, ...connectionFields(c), name: c.name, color: c.color, environment: c.environment }));
+    setTest({ status: "idle" });
+    setTouched(new Set());
+    setAttempted(false);
+  }
+
+  /** Detach the form from its saved connection (fields stay as they are). */
+  const forgetConnection = () => setForm((f) => ({ ...f, connectionId: "" }));
+
+  /** Save what was typed as a new connection (without passwords). */
+  async function saveAsConnection() {
+    const saved = await saveConnection(draftFromForm(form, { name: form.name.trim(), color: form.color, environment: form.environment }));
+    setForm((f) => ({ ...f, connectionId: saved.id }));
+    return saved;
   }
 
   return {
@@ -111,6 +137,9 @@ export function useBackup() {
     job,
     running,
     runBackup,
+    applyConnection,
+    forgetConnection,
+    saveAsConnection,
     cancel: () => void backupJob.cancel(),
     dismiss: backupJob.clear,
   };
