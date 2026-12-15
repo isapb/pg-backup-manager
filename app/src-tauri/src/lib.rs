@@ -2,6 +2,8 @@
 //! `pgbm-core`; this crate exposes it to the frontend as commands and runs
 //! backups and restores as cancellable background jobs.
 
+mod connections;
+
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Mutex;
@@ -18,6 +20,8 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::oneshot;
+
+use connections::{Connection, Store};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -176,6 +180,29 @@ async fn list_archive(path: String, pg_version: String) -> CmdResult<String> {
         .map_err(|e| e.to_string())
 }
 
+/// Saved connections, newest first as stored.
+#[tauri::command]
+async fn list_connections(store: State<'_, Store>) -> CmdResult<Vec<Connection>> {
+    store.list()
+}
+
+/// Create (no id) or replace a connection; returns it with its id and timestamps.
+#[tauri::command]
+async fn save_connection(store: State<'_, Store>, connection: Connection) -> CmdResult<Connection> {
+    store.save(connection)
+}
+
+/// Merge bookkeeping fields (e.g. the last backup) into a connection.
+#[tauri::command]
+async fn update_connection(store: State<'_, Store>, id: String, fields: Connection) -> CmdResult<bool> {
+    store.merge(&id, fields)
+}
+
+#[tauri::command]
+async fn delete_connection(store: State<'_, Store>, id: String) -> CmdResult<bool> {
+    store.delete(&id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     pgbm_core::env::augment_path();
@@ -184,6 +211,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Jobs::default())
+        .setup(|app| {
+            // ~/.config/<identifier>/connections.json on Linux; the platform's
+            // config folder elsewhere.
+            let dir = app.path().app_config_dir()?;
+            app.manage(Store::new(dir.join("connections.json")));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             check_environment,
             list_containers,
@@ -195,6 +229,10 @@ pub fn run() {
             list_dumps,
             image_status,
             list_archive,
+            list_connections,
+            save_connection,
+            update_connection,
+            delete_connection,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

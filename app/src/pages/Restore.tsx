@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { createPortal } from "react-dom";
 
 import { ConnectionFields } from "../components/ConnectionFields";
+import { ConnectionPicker } from "../components/ConnectionPicker";
 import { ViewHeader } from "../components/ViewHeader";
-import { Segmented, TextField } from "../components/form/controls";
+import { FieldGroup, Segmented, TextField } from "../components/form/controls";
 import type { DumpEntry, Phase } from "../lib/api";
 import { environments } from "../lib/connection";
+import { getConnection } from "../lib/connections";
+import { startStep } from "../lib/connectionStart";
 import { formatBytes, formatDuration } from "../lib/format";
 import { useLayout } from "../lib/layout";
 import { baseName, kindLabel } from "../lib/restoreForm";
@@ -29,9 +33,29 @@ const phaseLabel: Record<Phase, string> = {
 export function Restore() {
   const layout = useLayout();
   const r = useRestore();
+  const [params, setParams] = useSearchParams();
+  const [jump, setJump] = useState<{ step: number } | null>(null);
+
+  // /restore?connection=<id> (Connections page) and /restore?file=<path> (Backups list).
+  const fromConnection = params.get("connection");
+  const fromFile = params.get("file");
+  useEffect(() => {
+    if (!fromConnection && !fromFile) return;
+    setParams({}, { replace: true });
+    if (r.running) return;
+    if (fromFile) void r.pickFile(fromFile);
+    if (fromConnection) {
+      void getConnection(fromConnection).then((c) => {
+        if (!c) return;
+        r.applyConnection(c);
+        setJump({ step: startStep(c) });
+      });
+    }
+  }, [fromConnection, fromFile]);
+
   return (
     <>
-      {layout === "steps" ? <RestoreSteps r={r} /> : <RestoreSingle r={r} />}
+      {layout === "steps" ? <RestoreSteps r={r} jump={jump} /> : <RestoreSingle r={r} />}
       {r.confirming && (
         <ConfirmProduction dbName={r.form.dbName.trim()} into={r.into} onCancel={r.cancelConfirm} onConfirm={() => void r.start()} />
       )}
@@ -43,8 +67,9 @@ export function Restore() {
 function RestoreSingle({ r }: { r: RestoreState }) {
   const { form, running } = r;
   return (
-    <div className={`glass ${styles.card}`}>
-      <ViewHeader title={RESTORE_TITLE} subtitle={RESTORE_SUBTITLE} />
+    <div className={styles.card}>
+      <ViewHeader crumb="Backups / restore" title={RESTORE_TITLE} subtitle={RESTORE_SUBTITLE} />
+      <RestoreConnectionPicker r={r} />
 
       <div className={styles.columns}>
         <fieldset className={styles.section} disabled={running} aria-labelledby="file-h">
@@ -71,6 +96,11 @@ function RestoreSingle({ r }: { r: RestoreState }) {
 
 // ------------------------------------------------------------------ shared pieces
 
+/** Fill the target from a saved connection, or type it in. */
+export function RestoreConnectionPicker({ r }: { r: RestoreState }) {
+  return <ConnectionPicker value={r.form.connectionId} onPick={r.applyConnection} onClear={r.forgetConnection} />;
+}
+
 function formatWhen(ms: number | null): string {
   if (ms == null) return "";
   const d = new Date(ms);
@@ -96,7 +126,6 @@ export function DumpPicker({ r, tall = false }: { r: RestoreState; tall?: boolea
       <div className={styles.dirRow}>
         <TextField
           label="Folder with backups"
-          mono
           value={form.dumpsDir}
           onChange={(e) => r.patch({ dumpsDir: e.target.value })}
           onBlur={r.rememberDir}
@@ -110,7 +139,9 @@ export function DumpPicker({ r, tall = false }: { r: RestoreState; tall?: boolea
           </svg>
         </button>
       </div>
-      {all.length > 5 && <TextField label={`Filter ${all.length} backups`} value={filter} onChange={(e) => r.setFilter(e.target.value)} />}
+      {all.length > 5 && (
+        <TextField label={`Filter ${all.length} backups`} placeholder="part of the name…" value={filter} onChange={(e) => r.setFilter(e.target.value)} />
+      )}
 
       <div
         className={`${styles.files} ${tall ? styles.tall : ""}`}
@@ -153,9 +184,14 @@ export function DumpPicker({ r, tall = false }: { r: RestoreState; tall?: boolea
   );
 }
 
+/** Short labels: the target column is narrow. */
+const envOptions = environments.map((e) => ({ value: e.value, label: e.value === "production" ? "prod" : e.value === "development" ? "dev" : e.value }));
+
 export function EnvironmentPicker({ r }: { r: RestoreState }) {
   return (
-    <Segmented label="Target environment" options={environments} value={r.form.environment} onChange={(v) => r.patch({ environment: v })} />
+    <FieldGroup label="Environment">
+      <Segmented label="Target environment" options={envOptions} value={r.form.environment} onChange={(v) => r.patch({ environment: v })} />
+    </FieldGroup>
   );
 }
 
@@ -167,7 +203,6 @@ export function TargetDatabase({ r }: { r: RestoreState }) {
         <span className={styles.swatch} style={{ background: r.env.color }} aria-hidden="true" />
         <TextField
           label="Target database"
-          mono
           value={r.form.dbName}
           onChange={(e) => r.patch({ dbName: e.target.value })}
           onBlur={() => r.touch("dbName")}
@@ -214,11 +249,11 @@ export function RestoreOptionFields({ r }: { r: RestoreState }) {
           <button type="button" className="btn" aria-label="More jobs" disabled={jobs !== form.jobs || form.jobs >= 16} onClick={() => patch({ jobs: form.jobs + 1 })}>+</button>
         </div>
       </div>
-      {chosen && !rules.jobs && <span className={styles.note}>A {kindLabel[chosen.kind]} backup is restored with one job.</span>}
+      {chosen && !rules.jobs && <span className="comment">// a {kindLabel[chosen.kind]} backup is restored with one job</span>}
       {rules.jobs && form.singleTransaction && (
-        <span className={styles.note}>A single transaction runs on one connection, so it uses one job.</span>
+        <span className="comment">// a single transaction runs on one connection, so it uses one job</span>
       )}
-      {kind === "plain" && <span className={styles.note}>Plain SQL is replayed with psql and stops at the first error.</span>}
+      {kind === "plain" && <span className="comment">// plain SQL is replayed with psql and stops at the first error</span>}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { DatabaseFields, SshFields } from "../components/ConnectionFields";
 import { type StepDef, StepBar, StepNav, SummaryGroup, stepStyles, useSteps } from "../components/Stepper";
@@ -11,6 +11,7 @@ import {
   EnvironmentPicker,
   RESTORE_SUBTITLE,
   RESTORE_TITLE,
+  RestoreConnectionPicker,
   RestoreOptionFields,
   RestoreOutcome,
   RestorePanel,
@@ -20,10 +21,10 @@ import {
 import styles from "./Restore.module.css";
 
 const STEPS: StepDef[] = [
-  { title: "SSH tunnel", hint: "Through a bastion, or direct" },
-  { title: "Target", hint: "Version, server, database" },
-  { title: "Backup file", hint: "File and how to apply it" },
-  { title: "Review", hint: "Check and restore" },
+  { title: "SSH tunnel", hint: "bastion or direct" },
+  { title: "Target", hint: "version · server · database" },
+  { title: "Backup file", hint: "file · options" },
+  { title: "Review", hint: "check and restore" },
 ];
 
 /** The fields each step owns, to validate before moving on. */
@@ -35,34 +36,34 @@ const STEP_FIELDS: (keyof RestoreForm)[][] = [
 ];
 const REVIEW = STEPS.length - 1;
 
-export function RestoreSteps({ r }: { r: RestoreState }) {
+export function RestoreSteps({ r, jump }: { r: RestoreState; jump: { step: number } | null }) {
   const { form, running } = r;
   const s = useSteps({ id: "restore", fields: STEP_FIELDS, errors: r.errors, touch: r.touch, running, openLast: !!r.job });
   const { step } = s;
 
+  // Filled from a saved connection: skip to the first step that needs typing.
+  useEffect(() => {
+    if (jump) s.go(jump.step);
+  }, [jump]);
+
   return (
     <form
-      className={`glass ${styles.card}`}
+      className={styles.card}
       onSubmit={(e) => {
         e.preventDefault();
         if (step < REVIEW) s.next();
       }}
       noValidate
     >
-      <ViewHeader title={RESTORE_TITLE} subtitle={RESTORE_SUBTITLE} />
+      <ViewHeader crumb="Backups / restore" title={RESTORE_TITLE} subtitle={RESTORE_SUBTITLE} step={step} steps={STEPS.length} />
       <StepBar steps={STEPS} current={step} states={s.states} reachable={s.reachable} onSelect={s.go} />
 
       <div className={stepStyles.body} key={step}>
         {step === 0 && (
-          <fieldset className={`${stepStyles.narrow} ${styles.plain}`} disabled={running}>
-            <div className={stepStyles.question}>
-              <h2>Does the connection go through an SSH server?</h2>
-              <p className="muted">
-                Turn this on when the target database is only reachable from a bastion or the database server itself.
-                Otherwise the app connects directly from this computer.
-              </p>
-            </div>
+          <fieldset className={`${stepStyles.stack} ${styles.plain}`} disabled={running}>
+            <RestoreConnectionPicker r={r} />
             <SshFields form={form} patch={r.patch} errorFor={r.errorFor} touch={r.touch} large />
+            {!form.useSsh && <span className="comment">// direct connection: the database host is reached from this computer</span>}
           </fieldset>
         )}
 
@@ -77,9 +78,7 @@ export function RestoreSteps({ r }: { r: RestoreState }) {
               <EnvironmentPicker r={r} />
               <span className={`lbl ${styles.spaced}`}>Target database</span>
               <TargetDatabase r={r} />
-              <span className={styles.note}>
-                Picking a backup in the next step suggests its database name, unless you typed one here.
-              </span>
+              <span className="comment">// picking a backup in the next step suggests its database name, unless you typed one here</span>
             </fieldset>
           </div>
         )}
@@ -160,10 +159,10 @@ function Review({ r, onEdit }: { r: RestoreState; onEdit: (step: number) => void
           Production target: you'll be asked to type the database name before it runs.
         </div>
       )}
-      <SummaryGroup title="SSH tunnel" onEdit={() => onEdit(0)} rows={ssh} />
-      <SummaryGroup title="Target" onEdit={() => onEdit(1)} rows={target} />
-      <SummaryGroup title="Backup file" onEdit={() => onEdit(2)} rows={file} />
-      <SummaryGroup title="Options" onEdit={() => onEdit(2)} rows={opts} />
+      <SummaryGroup title="01 · SSH tunnel" onEdit={() => onEdit(0)} rows={ssh} />
+      <SummaryGroup title="02 · Target" onEdit={() => onEdit(1)} rows={target} />
+      <SummaryGroup title="03 · Backup file" onEdit={() => onEdit(2)} rows={file} />
+      <SummaryGroup title="03 · Options" onEdit={() => onEdit(2)} rows={opts} />
     </>
   );
 }

@@ -9,6 +9,8 @@ export type SshAuth = "key" | "password";
 export type Environment = "production" | "staging" | "development" | "local";
 
 export type ConnectionForm = {
+  /** The saved connection this form was filled from ("" when typed by hand). */
+  connectionId: string;
   /** Tag of the postgres image: a preset from `pgVersions`, or typed when `customPgVersion`. */
   pgVersion: string;
   customPgVersion: boolean;
@@ -32,6 +34,7 @@ export type ConnectionForm = {
 };
 
 export const defaultConnection = (): ConnectionForm => ({
+  connectionId: "",
   pgVersion: "14",
   customPgVersion: false,
   source: "server",
@@ -66,10 +69,10 @@ export const sources: { value: Source; label: string }[] = [
 ];
 
 export const environments: { value: Environment; label: string; color: string }[] = [
-  { value: "production", label: "Production", color: "#c0392b" },
-  { value: "staging", label: "Staging", color: "#c9a063" },
-  { value: "development", label: "Dev", color: "#3a6fd8" },
-  { value: "local", label: "Local", color: "#8a93a3" },
+  { value: "production", label: "Production", color: "#ff6b6b" },
+  { value: "staging", label: "Staging", color: "#f5c451" },
+  { value: "development", label: "Dev", color: "#3b8cff" },
+  { value: "local", label: "Local", color: "#6f7a8d" },
 ];
 
 export type Errors<F> = Partial<Record<keyof F, string>>;

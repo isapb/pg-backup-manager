@@ -1,5 +1,4 @@
-.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.titles { display: flex; flex-direction: column; gap: 4px; }
-.titles h1 { font-size: 22px; letter-spacing: -0.2px; }
-.titles span { font-size: 13px; }
-.head > label { font-size: 13px; margin-top: 4px; }
+.progress { font-size: 12.5px; color: var(--text-4); }
+.bar { color: var(--accent); }
+.switch { font-size: 13px; color: #a9b4c6; }
+.switch label { font-size: 13px; font-weight: 400; }

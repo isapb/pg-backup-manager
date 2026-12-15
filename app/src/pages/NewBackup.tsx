@@ -1,10 +1,15 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { ConnectionFields } from "../components/ConnectionFields";
+import { ConnectionPicker } from "../components/ConnectionPicker";
 import { JobPanel } from "../components/JobPanel";
 import { ViewHeader } from "../components/ViewHeader";
-import { ColorTags, PathField, Segmented, TextField } from "../components/form/controls";
+import { ColorTags, FieldGroup, PathField, Segmented, TextField } from "../components/form/controls";
 import { type Environment, extensionOf, formats, previewFileName, scopes } from "../lib/backupForm";
+import { getConnection } from "../lib/connections";
+import { startStep } from "../lib/connectionStart";
 import { formatBytes, formatDuration } from "../lib/format";
 import { useLayout } from "../lib/layout";
 import { type BackupState, useBackup } from "../lib/useBackup";
@@ -20,7 +25,29 @@ export const BACKUP_SUBTITLE = "Pick a source, choose how to dump it, and where 
 export function NewBackup() {
   const layout = useLayout();
   const b = useBackup();
-  return layout === "steps" ? <BackupSteps b={b} /> : <BackupSingle b={b} />;
+  const [params, setParams] = useSearchParams();
+  /** Step to open after filling the form from a saved connection. */
+  const [jump, setJump] = useState<{ step: number } | null>(null);
+
+  // /backup?connection=<id>: the "Back up →" shortcut on the Connections page.
+  const fromConnection = params.get("connection");
+  useEffect(() => {
+    if (!fromConnection) return;
+    setParams({}, { replace: true });
+    if (b.running) return;
+    void getConnection(fromConnection).then((c) => {
+      if (!c) return;
+      b.applyConnection(c);
+      setJump({ step: startStep(c) });
+    });
+  }, [fromConnection]);
+
+  return layout === "steps" ? <BackupSteps b={b} jump={jump} /> : <BackupSingle b={b} />;
+}
+
+/** Fill the form from a saved connection, or type it in. */
+export function BackupConnectionPicker({ b }: { b: BackupState }) {
+  return <ConnectionPicker value={b.form.connectionId} onPick={b.applyConnection} onClear={b.forgetConnection} />;
 }
 
 /** Everything on one card, as in the design's NewBackup artboard. */
@@ -28,14 +55,15 @@ function BackupSingle({ b }: { b: BackupState }) {
   const { form, running, status } = b;
   return (
     <form
-      className={`glass ${styles.card}`}
+      className={styles.card}
       onSubmit={(e) => {
         e.preventDefault();
         void b.runBackup();
       }}
       noValidate
     >
-      <ViewHeader title={BACKUP_TITLE} subtitle={BACKUP_SUBTITLE} />
+      <ViewHeader crumb="Backups / new backup" title={BACKUP_TITLE} subtitle={BACKUP_SUBTITLE} />
+      <BackupConnectionPicker b={b} />
 
       <fieldset className={styles.columns} disabled={running}>
         <section className={styles.section} aria-labelledby="src-h">
@@ -44,9 +72,7 @@ function BackupSingle({ b }: { b: BackupState }) {
           <ConnectionFields form={form} patch={b.patch} errorFor={b.errorFor} touch={b.touch} image={b.image} />
         </section>
 
-        <div className={styles.divider} aria-hidden="true" />
-
-        <section className={styles.section} aria-labelledby="opt-h">
+          <section className={styles.section} aria-labelledby="opt-h">
           <span id="opt-h" className="lbl">2 · Backup options</span>
           <DumpOptions b={b} />
           <span className={`lbl ${styles.spaced}`}>3 · Destination</span>
@@ -58,7 +84,6 @@ function BackupSingle({ b }: { b: BackupState }) {
       <BackupJob b={b} />
 
       <div className={styles.footer}>
-        <button type="button" className="btn" disabled title={COMING_LATER}>Save preset</button>
         <button type="button" className="btn" onClick={b.runTest} disabled={running || b.test.status === "testing"}>
           {b.test.status === "testing" ? "Testing…" : "Test"}
         </button>
@@ -72,26 +97,58 @@ function BackupSingle({ b }: { b: BackupState }) {
 
 // ------------------------------------------------------------------ shared pieces
 
-/** Connection name, colour tag and environment (for presets, later). */
+/** Connection name, colour tag and environment, and saving them as a connection. */
 export function ConnectionMeta({ b }: { b: BackupState }) {
   const { form, patch } = b;
+  const [saving, setSaving] = useState<"idle" | "saving" | { error: string }>("idle");
+  async function save() {
+    setSaving("saving");
+    try {
+      await b.saveAsConnection();
+      setSaving("idle");
+    } catch (e) {
+      setSaving({ error: String(e) });
+    }
+  }
   return (
     <>
-      <TextField label="Connection name" value={form.name} onChange={(e) => patch({ name: e.target.value })} />
-      <div className={styles.tagRow}>
-        <ColorTags value={form.color} onChange={(i) => patch({ color: i })} />
-        <select
-          className="f"
-          aria-label="Environment"
-          value={form.environment}
-          onChange={(e) => patch({ environment: e.target.value as Environment })}
-        >
-          <option value="production">PRODUCTION</option>
-          <option value="staging">STAGING</option>
-          <option value="development">DEVELOPMENT</option>
-          <option value="local">LOCAL</option>
-        </select>
-      </div>
+      <TextField label="Connection name" placeholder="Production" value={form.name} onChange={(e) => patch({ name: e.target.value })} />
+      <FieldGroup label="Color and tag">
+        <div className={styles.tagRow}>
+          <ColorTags value={form.color} onChange={(i) => patch({ color: i })} />
+          <select
+            className="f"
+            aria-label="Environment"
+            value={form.environment}
+            onChange={(e) => patch({ environment: e.target.value as Environment })}
+          >
+            <option value="production">PRODUCTION</option>
+            <option value="staging">STAGING</option>
+            <option value="development">DEVELOPMENT</option>
+            <option value="local">LOCAL</option>
+          </select>
+        </div>
+      </FieldGroup>
+      {form.connectionId ? (
+        <span className="comment">
+          // from a saved connection · <Link to={`/connections/${form.connectionId}`}>edit it →</Link>
+        </span>
+      ) : (
+        <div className={styles.saveConn}>
+          <button type="button" className="btn small" disabled={!form.name.trim() || saving === "saving"} onClick={() => void save()}>
+            {saving === "saving" ? "Saving…" : "Save as connection"}
+          </button>
+          <span className="comment">
+            {typeof saving === "object" ? (
+              <span className={styles.bad}>{saving.error}</span>
+            ) : form.name.trim() ? (
+              "// keeps the server and tunnel for next time (no passwords)"
+            ) : (
+              "// name it to save it in Connections"
+            )}
+          </span>
+        </div>
+      )}
     </>
   );
 }
@@ -102,9 +159,13 @@ export function DumpOptions({ b }: { b: BackupState }) {
   const formatHint = formats.find((f) => f.value === form.format)!.hint;
   return (
     <>
-      <Segmented label="Dump format" options={formats} value={form.format} onChange={(v) => patch({ format: v })} />
-      <span className={styles.note}>{formatHint}</span>
-      <Segmented label="What to dump" options={scopes} value={form.scope} onChange={(v) => patch({ scope: v })} loose />
+      <FieldGroup label="Format">
+        <Segmented label="Dump format" options={formats} value={form.format} onChange={(v) => patch({ format: v })} />
+      </FieldGroup>
+      <span className="comment">// {formatHint}</span>
+      <FieldGroup label="Contents">
+        <Segmented label="What to dump" options={scopes} value={form.scope} onChange={(v) => patch({ scope: v })} loose />
+      </FieldGroup>
 
       {(form.format === "c" || form.format === "d") && (
         <div className={styles.panel}>
@@ -172,17 +233,11 @@ export function Destination({ b }: { b: BackupState }) {
   const ext = extensionOf(form);
   return (
     <>
-      <div className={styles.destRow}>
-        <select className="f" aria-label="Destination type" defaultValue="local">
-          <option value="local">Local folder</option>
-          <option value="s3" disabled>S3 (coming later)</option>
-        </select>
-        <PathField label="Destination folder" directory value={form.outDir} onChange={(v) => patch({ outDir: v })} error={errorFor("outDir")} />
-      </div>
+      <PathField label="Folder" directory value={form.outDir} onChange={(v) => patch({ outDir: v })} error={errorFor("outDir")} />
       <div className={styles.nameRow}>
         <TextField
-          label="File name (empty: automatic, with date and time)"
-          mono
+          label="File name (optional)"
+          placeholder="leave empty for the default name"
           value={form.fileName}
           onChange={(e) => patch({ fileName: e.target.value })}
           onBlur={() => touch("fileName")}
@@ -190,10 +245,12 @@ export function Destination({ b }: { b: BackupState }) {
         />
         {ext && <span className={`mono ${styles.ext}`}>{ext}</span>}
       </div>
-      <div className={`f mono ${styles.fileName}`} aria-label="Resulting file name" title="Resulting file name">
-        <span className={styles.savedAs}>Saved as</span>
-        {previewFileName(form)}
+      <div className={styles.savedAs} aria-label="Resulting file name">
+        saved as
+        <br />
+        <span className={styles.savedName}>{previewFileName(form)}</span>
       </div>
+      <span className="comment">// an existing file is never overwritten</span>
     </>
   );
 }
@@ -236,11 +293,7 @@ export function BackupJob({ b }: { b: BackupState }) {
 export function RunBackupButton({ running, label = "Run backup" }: { running: boolean; label?: string }) {
   return (
     <button type="submit" className="btn primary" disabled={running}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
-        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-      </svg>
-      {running ? "Backing up…" : label}
+      {running ? "Backing up…" : `${label} →`}
     </button>
   );
 }
